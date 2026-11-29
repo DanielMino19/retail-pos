@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package receipts.v1;
+
+service ReceiptsService {
+  // GetReceipt returns the rendered receipt of a paid order (NOT_FOUND until rendered).
+  rpc GetReceipt(GetReceiptRequest) returns (GetReceiptResponse);
+}
+
+message GetReceiptRequest {
+  string order_id = 1;
+}
+
+message GetReceiptResponse {
+  string order_id = 1;
+  // Human-readable preview.
+  string text = 2;
+  // Raw ESC/POS byte stream ready to be sent to a thermal printer.
+  bytes escpos = 3;
+}

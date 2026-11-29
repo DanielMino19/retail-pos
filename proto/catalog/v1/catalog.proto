@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package catalog.v1;
+
+// Catalog owns products, prices and per-store stock.
+service CatalogService {
+  // ListProducts returns the products sold in a store, with stock.
+  rpc ListProducts(ListProductsRequest) returns (ListProductsResponse);
+  // GetProducts returns price/tax snapshots for specific products in a store.
+  rpc GetProducts(GetProductsRequest) returns (GetProductsResponse);
+  // ReserveStock atomically decrements stock for an order. Idempotent per order_id.
+  rpc ReserveStock(ReserveStockRequest) returns (ReserveStockResponse);
+  // ReleaseStock gives back the stock reserved for an order. Idempotent per order_id.
+  rpc ReleaseStock(ReleaseStockRequest) returns (ReleaseStockResponse);
+}
+
+message Product {
+  string id = 1;
+  string sku = 2;
+  string name = 3;
+  // Unit price in minor units (cents), tax excluded.
+  int64 price_cents = 4;
+  // Tax rate in basis points (1900 = 19.00%).
+  int32 tax_bps = 5;
+  int32 stock = 6;
+}
+
+message ListProductsRequest {
+  string store_id = 1;
+}
+
+message ListProductsResponse {
+  repeated Product products = 1;
+}
+
+message GetProductsRequest {
+  string store_id = 1;
+  repeated string product_ids = 2;
+}
+
+message GetProductsResponse {
+  repeated Product products = 1;
+}
+
+message StockItem {
+  string product_id = 1;
+  int32 quantity = 2;
+}
+
+message ReserveStockRequest {
+  string order_id = 1;
+  string store_id = 2;
+  repeated StockItem items = 3;
+}
+
+message ReserveStockResponse {}
+
+message ReleaseStockRequest {
+  string order_id = 1;
+}
+
+message ReleaseStockResponse {}
