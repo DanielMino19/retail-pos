@@ -37,7 +37,7 @@ func TestStore(t *testing.T) {
 	if err := s.Save(ctx, id, first); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Save(ctx, id, Receipt{Text: "second"}); err != nil { // duplicate delivery
+	if err := s.Save(ctx, id, Receipt{Text: "second", ESCPOS: []byte{3}}); err != nil { // duplicate delivery
 		t.Fatal(err)
 	}
 	got, err := s.Get(ctx, id)

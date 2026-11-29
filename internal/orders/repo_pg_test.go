@@ -30,7 +30,7 @@ func TestPgRepository(t *testing.T) {
 
 	// Real repository + real Service, fake catalog.
 	svc := NewService(NewPgRepository(db), newFakeCatalog())
-	req := CreateRequest{IdempotencyKey: "pg-test-key-" + t.Name(), StoreID: "store-1", Lines: []RequestedLine{{"espresso", 2}}}
+	req := CreateRequest{IdempotencyKey: "pg-test-key-" + t.Name(), StoreID: "store-1", Lines: []RequestedLine{{espressoID, 2}}}
 
 	o, replayed, err := svc.Create(ctx, req)
 	if err != nil || replayed {

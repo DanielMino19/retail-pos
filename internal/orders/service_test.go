@@ -21,13 +21,19 @@ type fakeCatalog struct {
 	reserves int // number of ReserveStock calls that actually changed stock
 }
 
+// Product IDs are UUIDs because the Postgres schema stores them as uuid.
+const (
+	espressoID  = "11111111-1111-4111-8111-111111111111"
+	croissantID = "22222222-2222-4222-8222-222222222222"
+)
+
 func newFakeCatalog() *fakeCatalog {
 	return &fakeCatalog{
 		products: map[string]Product{
-			"espresso":  {ID: "espresso", SKU: "ESP", Name: "Espresso", PriceCents: 250, TaxBps: 1900},
-			"croissant": {ID: "croissant", SKU: "CRO", Name: "Croissant", PriceCents: 320, TaxBps: 700},
+			espressoID:  {ID: espressoID, SKU: "ESP", Name: "Espresso", PriceCents: 250, TaxBps: 1900},
+			croissantID: {ID: croissantID, SKU: "CRO", Name: "Croissant", PriceCents: 320, TaxBps: 700},
 		},
-		stock:    map[string]int{"espresso": 5, "croissant": 1},
+		stock:    map[string]int{espressoID: 5, croissantID: 1},
 		reserved: map[string][]RequestedLine{},
 	}
 }
@@ -174,13 +180,13 @@ func TestCreate(t *testing.T) {
 		wantErr error
 		total   int64
 	}{
-		{"ok", CreateRequest{"k1", "store-1", []RequestedLine{{"espresso", 2}}}, nil, 595}, // 500 + 95
-		{"merges duplicate lines", CreateRequest{"k2", "store-1", []RequestedLine{{"espresso", 1}, {"espresso", 1}}}, nil, 595},
-		{"missing key", CreateRequest{"", "store-1", []RequestedLine{{"espresso", 1}}}, ErrInvalidRequest, 0},
+		{"ok", CreateRequest{"k1", "store-1", []RequestedLine{{espressoID, 2}}}, nil, 595}, // 500 + 95
+		{"merges duplicate lines", CreateRequest{"k2", "store-1", []RequestedLine{{espressoID, 1}, {espressoID, 1}}}, nil, 595},
+		{"missing key", CreateRequest{"", "store-1", []RequestedLine{{espressoID, 1}}}, ErrInvalidRequest, 0},
 		{"no lines", CreateRequest{"k3", "store-1", nil}, ErrInvalidRequest, 0},
 		{"unknown product", CreateRequest{"k4", "store-1", []RequestedLine{{"nope", 1}}}, ErrUnknownProduct, 0},
-		{"zero quantity", CreateRequest{"k5", "store-1", []RequestedLine{{"espresso", 0}}}, ErrInvalidRequest, 0},
-		{"insufficient stock", CreateRequest{"k6", "store-1", []RequestedLine{{"croissant", 2}}}, ErrInsufficientStock, 0},
+		{"zero quantity", CreateRequest{"k5", "store-1", []RequestedLine{{espressoID, 0}}}, ErrInvalidRequest, 0},
+		{"insufficient stock", CreateRequest{"k6", "store-1", []RequestedLine{{croissantID, 2}}}, ErrInsufficientStock, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -202,22 +208,22 @@ func TestCreate(t *testing.T) {
 func TestCreateIdempotency(t *testing.T) {
 	ctx := context.Background()
 	svc, _, cat := newTestService()
-	req := CreateRequest{"key-1", "store-1", []RequestedLine{{"espresso", 2}}}
+	req := CreateRequest{"key-1", "store-1", []RequestedLine{{espressoID, 2}}}
 
 	first, replayed, err := svc.Create(ctx, req)
 	if err != nil || replayed {
 		t.Fatalf("first: %v replayed=%v", err, replayed)
 	}
 	// Same key + same payload (even with lines in another shape) => same order.
-	again, replayed, err := svc.Create(ctx, CreateRequest{"key-1", "store-1", []RequestedLine{{"espresso", 1}, {"espresso", 1}}})
+	again, replayed, err := svc.Create(ctx, CreateRequest{"key-1", "store-1", []RequestedLine{{espressoID, 1}, {espressoID, 1}}})
 	if err != nil || !replayed || again.ID != first.ID {
 		t.Fatalf("replay: %v replayed=%v id=%v want %v", err, replayed, again, first.ID)
 	}
-	if cat.reserves != 1 || cat.stock["espresso"] != 3 {
-		t.Fatalf("stock reserved more than once: reserves=%d stock=%d", cat.reserves, cat.stock["espresso"])
+	if cat.reserves != 1 || cat.stock[espressoID] != 3 {
+		t.Fatalf("stock reserved more than once: reserves=%d stock=%d", cat.reserves, cat.stock[espressoID])
 	}
 	// Same key, different payload => conflict.
-	_, _, err = svc.Create(ctx, CreateRequest{"key-1", "store-1", []RequestedLine{{"espresso", 3}}})
+	_, _, err = svc.Create(ctx, CreateRequest{"key-1", "store-1", []RequestedLine{{espressoID, 3}}})
 	if !errors.Is(err, ErrIdempotencyConflict) {
 		t.Fatalf("err = %v, want ErrIdempotencyConflict", err)
 	}
@@ -226,7 +232,7 @@ func TestCreateIdempotency(t *testing.T) {
 func TestPayWritesOutboxOnce(t *testing.T) {
 	ctx := context.Background()
 	svc, repo, _ := newTestService()
-	o, _, _ := svc.Create(ctx, CreateRequest{"k", "store-1", []RequestedLine{{"espresso", 2}, {"croissant", 1}}})
+	o, _, _ := svc.Create(ctx, CreateRequest{"k", "store-1", []RequestedLine{{espressoID, 2}, {croissantID, 1}}})
 
 	paid, err := svc.Pay(ctx, o.ID)
 	if err != nil || paid.Status != StatusPaid || paid.PaidAt == nil {
@@ -272,7 +278,7 @@ func TestCancel(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc, repo, cat := newTestService()
-			o, _, _ := svc.Create(ctx, CreateRequest{"k", "store-1", []RequestedLine{{"espresso", 2}}})
+			o, _, _ := svc.Create(ctx, CreateRequest{"k", "store-1", []RequestedLine{{espressoID, 2}}})
 			tt.setup(svc, o.ID)
 			got, err := svc.Cancel(ctx, o.ID)
 			if !errors.Is(err, tt.wantErr) {
@@ -281,8 +287,8 @@ func TestCancel(t *testing.T) {
 			if err == nil && got.Status != StatusCancelled {
 				t.Fatalf("status = %s", got.Status)
 			}
-			if cat.stock["espresso"] != tt.wantStock {
-				t.Fatalf("stock = %d, want %d", cat.stock["espresso"], tt.wantStock)
+			if cat.stock[espressoID] != tt.wantStock {
+				t.Fatalf("stock = %d, want %d", cat.stock[espressoID], tt.wantStock)
 			}
 			if len(repo.outbox) > 1 {
 				t.Fatalf("unexpected outbox events: %d", len(repo.outbox))
@@ -294,7 +300,7 @@ func TestCancel(t *testing.T) {
 func TestPayCancelledOrder(t *testing.T) {
 	ctx := context.Background()
 	svc, repo, _ := newTestService()
-	o, _, _ := svc.Create(ctx, CreateRequest{"k", "store-1", []RequestedLine{{"espresso", 1}}})
+	o, _, _ := svc.Create(ctx, CreateRequest{"k", "store-1", []RequestedLine{{espressoID, 1}}})
 	if _, err := svc.Cancel(ctx, o.ID); err != nil {
 		t.Fatal(err)
 	}
