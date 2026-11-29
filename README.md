@@ -126,7 +126,7 @@ Example Kubernetes manifests live in [`deploy/k8s`](deploy/README.md).
 proto/            protobuf contracts (buf)        gen/        generated Go code (committed)
 cmd/<service>/    one main.go per service         internal/   service code (domain, repo, gRPC)
 web/              React + Vite frontend           deploy/     Postgres init + Kubernetes examples
-docs/adr/         architecture decision records   docs/WALKTHROUGH.md  guided tour (Spanish)
+docs/adr/         architecture decision records
 ```
 
 ## Design decisions
