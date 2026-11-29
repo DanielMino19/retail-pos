@@ -70,7 +70,7 @@ func (s *Store) List(ctx context.Context, storeID string) ([]Product, error) {
 
 // Get returns the requested products that are sold in the store.
 func (s *Store) Get(ctx context.Context, storeID string, ids []string) ([]Product, error) {
-	rows, err := s.db.Query(ctx, productSelect+` WHERE p.id = ANY($2::uuid[]) ORDER BY p.name`, storeID, ids)
+	rows, err := s.db.Query(ctx, productSelect+` WHERE p.id = ANY($2::text[]::uuid[]) ORDER BY p.name`, storeID, ids)
 	if err != nil {
 		return nil, err
 	}
