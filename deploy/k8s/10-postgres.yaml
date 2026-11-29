@@ -1,0 +1,70 @@
+# Example only: a single-replica Postgres for demos. In a real cluster use a
+# managed database or an operator, and a real Secret (not this literal).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres
+  namespace: retail-pos
+stringData:
+  POSTGRES_USER: pos
+  POSTGRES_PASSWORD: change-me
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: retail-pos
+data:
+  init.sql: |
+    CREATE DATABASE catalog;
+    CREATE DATABASE orders;
+    CREATE DATABASE receipts;
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: retail-pos
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          envFrom:
+            - secretRef: { name: postgres }
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "pos", "-d", "postgres"]
+            periodSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data, subPath: pgdata }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d }
+      volumes:
+        - name: init
+          configMap: { name: postgres-init }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests: { storage: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: retail-pos
+spec:
+  selector: { app: postgres }
+  ports:
+    - port: 5432
