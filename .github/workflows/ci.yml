@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pos
+          POSTGRES_PASSWORD: pos
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pos" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: pos
+      # With these set, the repository integration tests run instead of skipping.
+      CATALOG_TEST_DATABASE_URL: postgres://pos:pos@localhost:5432/catalog_test?sslmode=disable
+      ORDERS_TEST_DATABASE_URL: postgres://pos:pos@localhost:5432/orders_test?sslmode=disable
+      RECEIPTS_TEST_DATABASE_URL: postgres://pos:pos@localhost:5432/receipts_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Create test databases
+        run: |
+          for db in catalog_test orders_test receipts_test; do
+            psql -h localhost -U pos -d postgres -c "CREATE DATABASE $db"
+          done
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go build ./...
+
+  proto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: bufbuild/buf-setup-action@v1
+      - run: |
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.5
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
+      - run: buf lint
+      - name: Generated code is up to date
+        run: |
+          buf generate
+          git diff --exit-code gen
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
